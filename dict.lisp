@@ -248,7 +248,7 @@
 (deftable conjugation
   (!dao-def)
   (!index 'seq)
-  (!index 'from)
+  (!index "\"from\"")
   (!foreign 'entry 'seq :on-delete :cascade)
   (!foreign 'entry 'from 'seq :on-delete :cascade))
 
