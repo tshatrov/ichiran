@@ -26,21 +26,12 @@
   (collected-max-seq nil)
   (row-count 0))
 
-(defmacro with-loader-connection (&body body)
-  "Reuse the current loading connection, or open one for a standalone call."
-  `(if postmodern:*database*
-       (progn ,@body)
-       (with-connection *connection* ,@body)))
-
 (defmacro with-dao-batch (&body body)
   "Collect DAOs in BODY and flush them on normal exit.
 Nested batches share the active batch and its connection."
-  `(if *dao-batch*
-       (progn ,@body)
-       (let ((*dao-batch* (make-dao-batch)))
-         (multiple-value-prog1
-             (progn ,@body)
-           (flush-daos)))))
+  `(let ((*dao-batch* (or *dao-batch* (make-dao-batch))))
+     (unwind-protect (progn ,@body)
+       (flush-daos))))
 
 (defun dao-plain-name (name)
   (string-downcase (substitute #\_ #\- (string name))))
@@ -282,7 +273,6 @@ For a generated entry, flush pending rows so the database fallback can read it."
     (loop while list
           do (let (chunk)
                (dotimes (i size)
-                 (declare (ignore i))
                  (when list (push (pop list) chunk)))
                (push (nreverse chunk) chunks)))
     (nreverse chunks)))
@@ -446,7 +436,7 @@ For a generated entry, flush pending rows so the database fallback can read it."
 ;; TODO: refactor into a separate package
 
 (defun init-tables ()
-  (with-loader-connection
+  (with-connection *connection*
     (let ((tables '(entry kanji-text kana-text sense gloss sense-prop conjugation conj-prop
                     conj-source-reading restricted-readings)))
       (loop for table in (reverse tables)
@@ -530,8 +520,6 @@ For a generated entry, flush pending rows so the database fallback can read it."
                   (equal glosses-str gloss))))
 
 (defun add-new-sense (seq positions glosses)
-  ;; Get-senses-raw reads the database, so make earlier pending rows visible.
-  (when *dao-batch* (flush-daos))
   (let ((senses (get-senses-raw seq)))
     (when (sense-exists-p senses positions glosses)
       (return-from add-new-sense nil))
@@ -552,10 +540,6 @@ For a generated entry, flush pending rows so the database fallback can read it."
       (values sense-id ord))))
 
 (defun load-entry (content &key if-exists upstream seq conjugate-p)
-  ;; These options perform reads or deletes, so make earlier pending rows
-  ;; visible before using them.  The ordinary JMdict path needs no flush here.
-  (when (or if-exists upstream conjugate-p (stringp seq))
-    (flush-daos))
   (let* ((parsed (typecase content
                    (dom:node
                     (unless (typep content 'dom:document)
@@ -624,7 +608,7 @@ For a generated entry, flush pending rows so the database fallback can read it."
 
 (defun load-jmdict (&key (path *jmdict-path*) (load-extras t))
   (init-tables)
-  (with-loader-connection
+  (with-connection *connection*
     (with-dao-batch ()
       (klacks:with-open-source (source (cxml:make-source path))
         (klacks:find-element source "JMdict")
@@ -644,11 +628,9 @@ For a generated entry, flush pending rows so the database fallback can read it."
 
 (defun load-extras ()
   (format t "Loading conjugations...~%")
-  (with-loader-connection
-    (flush-daos)
-    (load-conjugations)
-    (format t "Loading secondary conjugations...~%")
-    (load-secondary-conjugations))
+  (load-conjugations)
+  (format t "Loading secondary conjugations...~%")
+  (load-secondary-conjugations)
   (format t "Loading custom data...~%")
   (ichiran/custom:load-custom-data nil t)
   (add-errata)
@@ -926,7 +908,7 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
       (load-conjugation-candidate-context *conjugation-context* prepared source-seqs from-seqs)
       (dolist (item prepared)
         (destructuring-bind (seq* seq via conj-types as-posi matrix original-readings) item
-          (declare (ignore seq conj-types as-posi))
+          (declare (ignore as-posi))
           (conjugate-entry-outer-loop seq* seq via conj-types matrix original-readings))))))
 
 (defun conjugate-entries-bulk (specs &key (progress-every 0))
@@ -934,7 +916,6 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
     (loop while specs
        do (let (chunk)
             (dotimes (i *conjugation-batch-size*)
-              (declare (ignore i))
               (when specs (push (pop specs) chunk)))
             (setf chunk (nreverse chunk))
             (conjugate-entries-batch chunk)
@@ -1016,9 +997,8 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
           (return-from insert-conjugation new-entry-p)))))
 
 (defun load-conjugations ()
-  (with-loader-connection
+  (with-connection *connection*
     (with-dao-batch ()
-      (flush-daos)
       (let ((seqs (query (:select 'seq :distinct :from 'sense-prop
                                   :where (:and (:not (:in 'seq (:set *do-not-conjugate-seq*)))
                                                (:= 'tag "pos")
@@ -1030,9 +1010,8 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
 
 
 (defun load-secondary-conjugations (&key from)
-  (with-loader-connection
+  (with-connection *connection*
     (with-dao-batch ()
-      (flush-daos)
       (let ((to-conj (query
                       (sql-compile
                        `(:select conj.from conj.seq conj-prop.conj-type
@@ -1104,9 +1083,7 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
              (update-dao obj))))))
 
 (defun load-best-readings (&key reset)
-  (with-loader-connection
-    ;; The queries below must see rows collected by an active batch.
-    (flush-daos)
+  (with-connection *connection*
     (when reset
       (query (:update 'kanji-text :set 'best-kana :null))
       (query (:update 'kana-text :set 'best-kanji :null)))
