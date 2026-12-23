@@ -168,7 +168,7 @@
 
 (defun init-suffixes-thread ()
   (sb-thread:with-mutex (*init-suffixes-lock* :wait-p nil)
-    (with-connection *connection*
+    (with-conn *connection*
       (labels ((update-suffix-cache (text new &key join)
                  (let ((old (gethash text *suffix-cache*)))
                    (setf (gethash text *suffix-cache*)

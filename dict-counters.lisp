@@ -330,7 +330,7 @@
     ))
 
 (defun get-counter-readings ()
-  (with-connection *connection*
+  (with-conn *connection*
     (let* ((hash (make-hash-table))
            (counter-ids (set-difference
                          (nconc (get-counter-ids) *extra-counter-ids*)

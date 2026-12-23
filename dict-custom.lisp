@@ -37,7 +37,7 @@ Returns 2 values, whether the entry should be either added or updated, and which
   (:documentation "Update entry gloss in database"))
 
 (defmethod insert (source)
-  (with-connection *connection*
+  (with-conn *connection*
     (loop
        with cur-seq = (ichiran/dict::next-seq)
        for entry in (entries source)

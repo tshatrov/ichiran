@@ -35,7 +35,7 @@
            :load-settings :with-log :load-connection-from-env
            :cache  :defcache :all-caches :init-all-caches
            :get-cache :init-cache :reset-cache :ensure
-           :*debug* :dp
+           :*debug* :dp :*always-pooled* :with-conn
            ))
 
 (defpackage :ichiran/dict

@@ -98,7 +98,7 @@
   (!foreign 'kanji 'kanji-id 'id :on-delete :cascade))
 
 (defun init-tables ()
-  (with-connection *connection*
+  (with-conn *connection*
     (let ((tables '(kanji reading okurigana meaning)))
       (loop for table in (reverse tables)
          do (drop-table table :if-exists t))
@@ -186,7 +186,7 @@
 
 (defun load-kanjidic (&key (path *kanjidic-path*))
   (init-tables)
-  (with-connection *connection*
+  (with-conn *connection*
     (klacks:with-open-source (source (cxml:make-source path))
       (klacks:find-element source "kanjidic2")
       (loop for cnt from 1
@@ -199,16 +199,17 @@
 (defparameter *reading-cache* (make-hash-table :test 'equal))
 
 (defun get-readings-cache (str typeset)
-  (with-connection *connection*
     (let* ((key (cons str typeset))
            (val (gethash key *reading-cache* :none)))
       (if (eql val :none)
-          (let ((result (query (:select 'r.text 'r.type :from (:as 'kanji 'k)
-                                        :inner-join (:as 'reading 'r) :on (:= 'r.kanji-id 'k.id)
-                                        :where (:and (:= 'k.text str)
-                                                     (:not (:in 'r.type (:set typeset))))))))
-            (setf (gethash key *reading-cache*) result))
-          val))))
+          (with-conn *connection*
+            (let ((result (query (:select 'r.text 'r.type
+                                          :from (:as 'kanji 'k)
+                                          :inner-join (:as 'reading 'r) :on (:= 'r.kanji-id 'k.id)
+                                          :where (:and (:= 'k.text str)
+                                                       (:not (:in 'r.type (:set typeset))))))))
+            (setf (gethash key *reading-cache*) result)))
+          val)))
 
 (defun get-readings (char &key names)
   (let ((str (if (typep char 'character) (make-string 1 :initial-element char) char))
@@ -330,7 +331,7 @@
     (values (alexandria:hash-table-alist r-stat) irregular (length words))))
 
 (defun load-kanji-stats ()
-  (with-connection *connection*
+  (with-conn *connection*
     (query (:update 'kanji :set 'stat-common 0 'stat-irregular 0))
     (query (:update 'reading :set 'stat-common 0))
     (loop for kanji in (select-dao 'kanji (:<= 'grade 8))
@@ -352,7 +353,7 @@
       (format nil "~,2,,,'0F%" (* 100 (/ sample total)))))
 
 (defun reading-info-json (reading total)
-  (with-connection *connection*
+  (with-conn *connection*
     (let ((js (jsown:new-js
                 ("text" (text reading))
                 ("rtext" (romanize-word (text reading) :method *hepburn-basic* :original-spelling ""))
@@ -390,14 +391,14 @@
     js))
 
 (defun kanji-info-json (char)
-  (with-connection *connection*
+  (with-conn *connection*
     (let* ((str (if (typep char 'character) (make-string 1 :initial-element char) char))
            (kanji (car (select-dao 'kanji (:= 'text str)))))
       (when kanji
         (to-json kanji)))))
 
 (defun get-reading-stats (kanji reading type)
-  (with-connection *connection*
+  (with-conn *connection*
     (let ((query (query (:select 'r.stat-common 'k.stat-common 'k.grade :from (:as 'kanji 'k) (:as 'reading 'r)
                                  :where (:and (:= 'k.id 'r.kanji-id)
                                               (:= 'k.text kanji)
@@ -457,7 +458,7 @@
 
 (defmacro query-kanji-json (var query &body extra-fields)
   (alexandria:with-gensyms  (js)
-    `(with-connection *connection*
+    `(with-conn *connection*
        (mapcar (lambda (,var)
                (let ((,js (to-json ,var)))
                  (jsown:extend-js ,js ,@extra-fields)))

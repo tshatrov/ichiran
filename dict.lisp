@@ -697,7 +697,7 @@
     (declare (type list coeffs))
     (if (< 0 length (length coeffs))
         (elt coeffs length)
-        (* length (the (integer 0 1000) (/ (the integer (car (last coeffs))) (1- (length coeffs))))))))
+        (* length (the (integer 0 1000) (round (the integer (car (last coeffs))) (1- (length coeffs))))))))
 
 (defun kanji-break-penalty (kanji-break score &key info text use-length score-mod)
   (let ((end (cond ((cdr kanji-break) :both)
@@ -1380,7 +1380,7 @@
                                           ))))))
 
 (defun word-info-from-text (text)
-  (with-connection *connection*
+  (with-conn *connection*
     (let* ((readings (find-word-full text :counter :auto))
            (segments (loop for r in readings collect (gen-score (make-segment :start 0 :end (length text) :word r :text text))))
            (segment-list (make-segment-list :segments segments :start 0 :end (length text)
@@ -1448,7 +1448,7 @@
       (car (select-dao table (:= 'text true-text))))))
 
 (defun dict-segment (str &key (limit 5))
-  (with-connection *connection*
+  (with-conn *connection*
     (loop for (path . score) in (find-best-path (join-substring-words str) (length str) :limit limit)
          collect (cons (fill-segment-path str path) score))))
 
@@ -1750,7 +1750,7 @@
   (word-info-reading-str word-info))
 
 (defun word-info-str (word-info)
-  (with-connection *connection*
+  (with-conn *connection*
     (with-output-to-string (s)
       (labels ((inner (word-info &optional suffix marker)
                  (when marker (princ " * " s))
@@ -1787,7 +1787,7 @@
             (inner word-info))))))
 
 (defun word-info-gloss-json (word-info &key root-only)
-  (with-connection *connection*
+  (with-conn *connection*
     (labels ((inner (word-info &optional suffix)
                (let ((js (jsown:new-js ("reading" (reading-str word-info))
                                        ("text" (word-info-text word-info))
@@ -1839,7 +1839,7 @@
           (inner word-info)))))
 
 (defun get-kanji-words (char)
-  (with-connection *connection*
+  (with-conn *connection*
     (let* ((str (if (typep char 'character) (make-string 1 :initial-element char) char)))
       (query (:select 'e.seq 'k.text 'r.text 'k.common
                       :from (:as 'entry 'e) (:as 'kanji-text 'k) (:as 'kana-text 'r)
@@ -1854,7 +1854,7 @@
   (query (:select 'seq :from 'kana-text :where (:and (:= 'seq seq) (:= 'text reading)))))
 
 (defun find-word-info (text &key reading root-only &aux (end (length text)))
-  (with-connection *connection*
+  (with-conn *connection*
     (let* ((*suffix-map-temp* (get-suffix-map text))
            (*suffix-next-end* end)
            (all-words (if root-only
@@ -1885,7 +1885,7 @@
                :key (lambda (r) (and (not (eql (common r) :null)) (common r)))))
 
 (defun find-kanji-for-pattern (pattern)
-  (with-connection *connection*
+  (with-conn *connection*
     (loop for r in (find-word-kana-pattern pattern)
        for k = (get-kanji r)
        when k collect k into kanji
@@ -1925,7 +1925,7 @@
                :column))))
 
 (defun match-glosses (text reading words &key (normalize 'identity) update-gloss)
-  (with-connection *connection*
+  (with-conn *connection*
     (let ((candidates (get-candidates text reading))
           (nwords (mapcar normalize words)))
       (when candidates

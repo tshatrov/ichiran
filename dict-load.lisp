@@ -436,7 +436,7 @@ For a generated entry, flush pending rows so the database fallback can read it."
 ;; TODO: refactor into a separate package
 
 (defun init-tables ()
-  (with-connection *connection*
+  (with-conn *connection*
     (let ((tables '(entry kanji-text kana-text sense gloss sense-prop conjugation conj-prop
                     conj-source-reading restricted-readings)))
       (loop for table in (reverse tables)
@@ -608,7 +608,7 @@ For a generated entry, flush pending rows so the database fallback can read it."
 
 (defun load-jmdict (&key (path *jmdict-path*) (load-extras t))
   (init-tables)
-  (with-connection *connection*
+  (with-conn *connection*
     (with-dao-batch ()
       (klacks:with-open-source (source (cxml:make-source path))
         (klacks:find-element source "JMdict")
@@ -997,7 +997,7 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
           (return-from insert-conjugation new-entry-p)))))
 
 (defun load-conjugations ()
-  (with-connection *connection*
+  (with-conn *connection*
     (with-dao-batch ()
       (let ((seqs (query (:select 'seq :distinct :from 'sense-prop
                                   :where (:and (:not (:in 'seq (:set *do-not-conjugate-seq*)))
@@ -1010,7 +1010,7 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
 
 
 (defun load-secondary-conjugations (&key from)
-  (with-connection *connection*
+  (with-conn *connection*
     (with-dao-batch ()
       (let ((to-conj (query
                       (sql-compile
@@ -1083,7 +1083,7 @@ Each spec is (SEQ* VIA CONJ-TYPES AS-POSI)."
              (update-dao obj))))))
 
 (defun load-best-readings (&key reset)
-  (with-connection *connection*
+  (with-conn *connection*
     (when reset
       (query (:update 'kanji-text :set 'best-kana :null))
       (query (:update 'kana-text :set 'best-kanji :null)))
