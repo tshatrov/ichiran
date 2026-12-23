@@ -19,6 +19,9 @@
 
 (defvar *debug* nil "Enables debug printouts")
 
+(defvar *always-pooled* t "Always use pooled connection")
+
+
 (load (asdf:system-relative-pathname :ichiran "settings.lisp") :if-does-not-exist nil)
 
 (register-sql-operators :2+-ary (:=== "IS NOT DISTINCT FROM"))
@@ -45,6 +48,17 @@
      (defvar ,name ,initial-value ,@args)
      (pushnew (cons ',name ,initial-value) *conn-vars* :key 'car)))
 
+
+(defun force-pooled-p (spec)
+  (if (and *always-pooled* (not (find :pooled-p spec)))
+      (append spec '(:pooled-p t))
+      spec))
+
+(defmacro with-conn (spec &body body)
+  "Like with-connection but forces pooled-p unless *always-pooled* is false"
+  `(with-connection (force-pooled-p ,spec)
+     ,@body))
+
 (defmacro with-db (dbid &body body)
   (alexandria:with-gensyms (pv-pairs var vars val vals iv key exists)
     `(let* ((*connection* (get-spec ,dbid))
@@ -58,7 +72,7 @@
                             finally (return (cons ,vars ,vals))))))
        (progv (car ,pv-pairs) (cdr ,pv-pairs)
          (unwind-protect
-              (with-connection *connection*
+              (with-conn *connection*
                 ,@body)
            (loop for ,var in (car ,pv-pairs)
               for ,key = (cons ,var *connection*)
@@ -140,7 +154,7 @@
        (def-conn-var ,var nil)
        (make-instance 'cache :name ',name :var ',var)
        (defmethod init-cache ((,cache-var (eql ,name)))
-         (with-connection *connection*
+         (with-conn *connection*
            ,@init-body)))))
 
 (defun init-all-caches (&optional reset)
