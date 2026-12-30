@@ -42,6 +42,12 @@
   (assert-segment "ドンマイ" "ドンマイ")
   (assert-segment "みんな土足でおいで" "みんな" "土足で" "おいで")
   (assert-segment "おもわぬオチ提供中" "おもわぬ" "オチ" "提供" "中")
+  ;; #76: 長 after a katakana noun must stay ちょう [n,suf], not なが [pref],
+  ;; even when the next word starts with kanji.
+  (assert-segment "メイド長大丈夫ですか" "メイド" "長" "大丈夫" "です" "か")
+  (assert-segment "メイド長です" "メイド" "長" "です")
+  (assert-segment "ギルド長大丈夫" "ギルド" "長" "大丈夫")
+  (assert-segment "今日長時間" "今日" "長時間")
   (assert-segment "わたし" "わたし")
   (assert-segment "お姉ちゃんにまかせて地球まるごと"
                   "お姉ちゃん" "に" "まかせて" "地球" "まるごと")
@@ -609,6 +615,13 @@
   (assert-segment "取り計らいましょう" "取り計らいましょう")
   (assert-segment "一日置いただけで" "一日" "置いた" "だけ" "で")
   )
+
+(define-test chou-suffix-reading-test
+  "長 after a katakana noun is ちょう [n,suf], not なが [pref] (issue #76)"
+  (let ((wi (second (simple-segment "メイド長大丈夫ですか"))))
+    (assert-equal "長" (word-info-text wi))
+    (assert-equal "ちょう" (word-info-kana wi))
+    (assert-equal 1429740 (ichiran/dict::word-info-seq wi))))
 
 (define-test json-consistency-test
   (loop for word in '("の" "赤かったろう" "書いてきてる" "捩じり鉢巻きで"

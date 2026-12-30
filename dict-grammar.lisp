@@ -888,6 +888,15 @@
   :score 12
   :connector "-")
 
+;; 長 ちょう [n,suf]; without this, kanji-break :end prefers なが [pref]
+;; (noun + 長, same pattern as 中/達/性). Prefix is 長 + noun, so it is unaffected.
+(def-generic-synergy synergy-suffix-chou (l r)
+  #'filter-is-noun
+  (filter-in-seq-set 1429740) ;; 長 ちょう
+  :description "suffix-chou"
+  :score 12
+  :connector "-")
+
 (def-generic-synergy synergy-suffix-tachi (l r)
   #'filter-is-noun
   (filter-in-seq-set 1416220)
